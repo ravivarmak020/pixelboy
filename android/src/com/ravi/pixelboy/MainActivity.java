@@ -33,7 +33,7 @@ import java.io.File;
 public class MainActivity extends Activity {
     private static final String BASE = "https://ravivarmak020.github.io/pixelboy-app/";
     private static final String HOME = BASE + "index.html";
-    private static final String APK = "https://github.com/ravivarmak020/pixelboy/releases/latest/download/Pixelboy.apk";
+    private static final String APK = "https://github.com/ravivarmak020/pixelboy/raw/main/Pixelboy.apk";
     private static final int PICK = 1;
     private WebView web;
     private ValueCallback<Uri[]> pending;

@@ -1909,14 +1909,14 @@ $('#edReset').onclick=resetLay;$('#mRstLay').onclick=()=>{resetLay();closeMenu()
 refresh();
 (async()=>{await DB.open();try{games=await DB.all();}catch(e){games=[];}renderAll();startBg();tickClock();})();
 /* ---------- install + auto update ---------- */
-/* inside the APK: files are bundled, so updates come as a new APK from GitHub Releases */
+/* inside the APK: files are bundled, so updates come as a new APK from the GitHub repo */
 if(window.PixelApp){
   let asked=0;
   const newer=async()=>{
     if(document.hidden||Date.now()-asked<30*60*1000||$('#upd'))return;asked=Date.now();
     try{
-      const j=await(await fetch('https://api.github.com/repos/ravivarmak020/pixelboy/releases/latest',{cache:'no-store'})).json();
-      if(+String(j.tag_name||'').slice(1)>PixelApp.versionCode()){
+      const j=await(await fetch('https://raw.githubusercontent.com/ravivarmak020/pixelboy/main/apk.json',{cache:'no-store'})).json();
+      if(+j.versionCode>PixelApp.versionCode()){
         const b=document.createElement('button');b.id='upd';b.className='btn pri';b.textContent='UPDATE APP';
         b.onclick=()=>{flushSave();PixelApp.installUpdate();};document.body.appendChild(b);
       }

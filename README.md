@@ -11,7 +11,6 @@ Commit a change to this repo. Once GitHub Pages has published it, the app picks 
 No game files or BIOS are included. Use only games you have the right to use.
 
 ## Android APK
-Download `Pixelboy.apk` from the [latest release](https://github.com/ravivarmak020/pixelboy/releases/latest).
-GitHub builds a new one when the app's code changes, and the installed app shows an **Update app** button.
+Download [Pixelboy.apk](Pixelboy.apk?raw=true). The installed app shows an **Update app** button when `apk.json` has a higher version.
 
-The build needs two repository secrets: `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. Keep the signing key out of this repo.
+To release a new version: build with `android/build.sh` (higher `VERSION`, same private signing key), then commit `Pixelboy.apk` and `apk.json` together. Keep the signing key out of this repo.
