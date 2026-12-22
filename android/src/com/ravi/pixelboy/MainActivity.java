@@ -1,23 +1,39 @@
 package com.ravi.pixelboy;
 
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.database.Cursor;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.widget.Toast;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** Full screen wrapper around the Pixelboy site; the site handles offline use and updates. */
+import java.io.ByteArrayInputStream;
+import java.io.File;
+
+/**
+ * Full screen Pixelboy. The emulator files are packed in the APK and served under a github.io
+ * address, so saves made by the first APK (which loaded the website) are still found.
+ * The path differs from the website's so that its old service worker is not involved.
+ */
 public class MainActivity extends Activity {
-    private static final String HOME = "https://ravivarmak020.github.io/pixelboy/";
+    private static final String BASE = "https://ravivarmak020.github.io/pixelboy-app/";
+    private static final String HOME = BASE + "index.html";
+    private static final String APK = "https://github.com/ravivarmak020/pixelboy/releases/latest/download/Pixelboy.apk";
     private static final int PICK = 1;
     private WebView web;
     private ValueCallback<Uri[]> pending;
@@ -34,21 +50,28 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "PixelApp");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String url = r.getUrl().toString();
+                if (!url.startsWith(BASE)) return null;
+                String path = url.substring(BASE.length()).split("[?#]")[0];
+                String type = path.endsWith(".html") ? "text/html" : path.endsWith(".woff2") ? "font/woff2"
+                        : path.endsWith(".png") ? "image/png" : "application/octet-stream";
+                try {
+                    return new WebResourceResponse(type, "utf-8", getAssets().open(path));
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                }
+            }
+
             @Override
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith(HOME)) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
                 return true;
-            }
-
-            @Override
-            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (!r.isForMainFrame()) return;
-                v.loadDataWithBaseURL(null, "<body style='background:#120f1d;color:#fff;font:18px monospace;text-align:center;padding-top:40vh'>"
-                        + "Connect to the internet for the first start.<br><br><a style='color:#ffcc33' href='" + HOME + "'>TRY AGAIN</a></body>",
-                        "text/html", "utf-8", null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -74,6 +97,74 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.loadUrl(HOME);
     }
+
+    private boolean downloading;
+
+    private class Bridge {
+        @JavascriptInterface
+        public int versionCode() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+            catch (Exception e) { return Integer.MAX_VALUE; }
+        }
+
+        @JavascriptInterface
+        public void installUpdate() {
+            runOnUiThread(new Runnable() { public void run() { download(); } });
+        }
+    }
+
+    private void download() {
+        if (downloading) return;
+        try {
+            File old = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Pixelboy.apk");
+            old.delete();
+            final DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(APK));
+            r.setTitle("Pixelboy update");
+            r.setMimeType("application/vnd.android.package-archive");
+            r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "Pixelboy.apk");
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            final long id = dm.enqueue(r);
+            downloading = true;
+            say("Downloading the update...");
+            final Handler h = new Handler();
+            h.postDelayed(new Runnable() {
+                public void run() {
+                    int status = DownloadManager.STATUS_FAILED;
+                    Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+                    if (c != null) {
+                        if (c.moveToFirst()) status = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS));
+                        c.close();
+                    }
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        downloading = false;
+                        install(dm.getUriForDownloadedFile(id));
+                    } else if (status == DownloadManager.STATUS_FAILED) {
+                        downloading = false;
+                        say("Update download failed. Please try again.");
+                    } else {
+                        h.postDelayed(this, 1000);
+                    }
+                }
+            }, 1000);
+        } catch (Exception e) {
+            downloading = false;
+            say("Could not start the update");
+        }
+    }
+
+    private void install(Uri apk) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(apk, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            say("Open the downloaded update from your notifications");
+        }
+    }
+
+    private void say(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {

@@ -1909,7 +1909,22 @@ $('#edReset').onclick=resetLay;$('#mRstLay').onclick=()=>{resetLay();closeMenu()
 refresh();
 (async()=>{await DB.open();try{games=await DB.all();}catch(e){games=[];}renderAll();startBg();tickClock();})();
 /* ---------- install + auto update ---------- */
-if('serviceWorker' in navigator&&window.caches){
+/* inside the APK: files are bundled, so updates come as a new APK from GitHub Releases */
+if(window.PixelApp){
+  let asked=0;
+  const newer=async()=>{
+    if(document.hidden||Date.now()-asked<30*60*1000||$('#upd'))return;asked=Date.now();
+    try{
+      const j=await(await fetch('https://api.github.com/repos/ravivarmak020/pixelboy/releases/latest',{cache:'no-store'})).json();
+      if(+String(j.tag_name||'').slice(1)>PixelApp.versionCode()){
+        const b=document.createElement('button');b.id='upd';b.className='btn pri';b.textContent='UPDATE APP';
+        b.onclick=()=>{flushSave();PixelApp.installUpdate();};document.body.appendChild(b);
+      }
+    }catch(e){}
+  };
+  newer();document.addEventListener('visibilitychange',newer);
+}
+if(!window.PixelApp&&'serviceWorker' in navigator&&window.caches){
   try{navigator.storage.persist();}catch(e){}
   const CACHE='pixelboy-v1';let first=true,busy=false;
   const offer=()=>{if($('#upd'))return;const b=document.createElement('button');b.id='upd';b.className='btn pri';b.textContent='UPDATE - TAP TO RESTART';b.onclick=()=>{flushSave();location.reload();};document.body.appendChild(b);};
